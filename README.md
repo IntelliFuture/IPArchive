@@ -58,6 +58,19 @@ xcodegen generate   # optional — IPAHelper.xcodeproj is committed
 open IPAHelper.xcodeproj
 ```
 
+## Website
+
+The product website lives in [`site/`](site/) and is built with Vue 3, TypeScript and Vite.
+
+```bash
+cd site
+pnpm install
+pnpm dev
+```
+
+Run `pnpm build` from `site/` to type-check the project and create a production build. The macOS download URL
+is currently a placeholder and is defined by `DOWNLOAD_URL` near the top of `site/src/App.vue`.
+
 ### A note on the Keychain prompt
 
 The project uses `CODE_SIGN_STYLE: Automatic` with no development team, so local builds are typically ad-hoc
@@ -117,6 +130,7 @@ Sources/
   IPAHelperCore/      Networking, models, Keychain and cookie storage
 Tests/
   IPAHelperCoreTests/ Unit tests for the core response decoding
+site/                Vue product website
 ```
 
 `IPAHelperCore` has no dependency on SwiftUI and is where all App Store communication lives.
