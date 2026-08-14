@@ -12,9 +12,21 @@ private enum CompositionVariant: String, CaseIterable {
     case c
 }
 
+private enum GenerationMode {
+    case appIcon
+    case previews(variants: [CompositionVariant], outputDirectory: URL)
+}
+
 private struct Options {
-    let variants: [CompositionVariant]
-    let outputDirectory: URL
+    let mode: GenerationMode
+}
+
+private struct AppIconSlot {
+    let pointSize: Int
+    let scale: Int
+    let filename: String
+
+    var pixelSize: Int { pointSize * scale }
 }
 
 private enum GeneratorError: LocalizedError {
@@ -29,6 +41,19 @@ private enum GeneratorError: LocalizedError {
 
 private let previewSizes = [1_024, 128, 32, 16]
 private let canvasSize: CGFloat = 1_024
+private let selectedAppIconVariant: CompositionVariant = .b
+private let appIconSlots = [
+    AppIconSlot(pointSize: 16, scale: 1, filename: "icon_16x16.png"),
+    AppIconSlot(pointSize: 16, scale: 2, filename: "icon_16x16@2x.png"),
+    AppIconSlot(pointSize: 32, scale: 1, filename: "icon_32x32.png"),
+    AppIconSlot(pointSize: 32, scale: 2, filename: "icon_32x32@2x.png"),
+    AppIconSlot(pointSize: 128, scale: 1, filename: "icon_128x128.png"),
+    AppIconSlot(pointSize: 128, scale: 2, filename: "icon_128x128@2x.png"),
+    AppIconSlot(pointSize: 256, scale: 1, filename: "icon_256x256.png"),
+    AppIconSlot(pointSize: 256, scale: 2, filename: "icon_256x256@2x.png"),
+    AppIconSlot(pointSize: 512, scale: 1, filename: "icon_512x512.png"),
+    AppIconSlot(pointSize: 512, scale: 2, filename: "icon_512x512@2x.png")
+]
 
 private func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
     CGColor(red: red, green: green, blue: blue, alpha: alpha)
@@ -327,10 +352,12 @@ private func writePNG(_ image: CGImage, to url: URL) throws {
 
 private func usage() -> String {
     """
-    Usage: swift scripts/generate_appicon.swift [--variant a|b|c|all] [--output-dir PATH]
+    Usage:
+      swift scripts/generate_appicon.swift [--appicon]
+      swift scripts/generate_appicon.swift --variant a|b|c|all [--output-dir PATH]
 
-    Defaults: --variant all --output-dir ./icon-previews
-    This candidate generator never writes Sources/IPAHelper/Assets.xcassets.
+    With no arguments, regenerates the selected B design in the formal appiconset.
+    Preview mode defaults to all variants and ./icon-previews when a preview option is used.
     """
 }
 
@@ -341,11 +368,17 @@ private func parseOptions() throws -> Options {
         isDirectory: true
     ).appendingPathComponent("icon-previews", isDirectory: true)
     let arguments = Array(CommandLine.arguments.dropFirst())
+    var requestedAppIcon = false
+    var requestedPreviews = false
     var index = 0
 
     while index < arguments.count {
         switch arguments[index] {
+        case "--appicon":
+            requestedAppIcon = true
+            index += 1
         case "--variant":
+            requestedPreviews = true
             guard index + 1 < arguments.count else {
                 throw GeneratorError.invalidArguments("--variant requires a, b, c, or all")
             }
@@ -359,6 +392,7 @@ private func parseOptions() throws -> Options {
             }
             index += 2
         case "--output-dir":
+            requestedPreviews = true
             guard index + 1 < arguments.count else {
                 throw GeneratorError.invalidArguments("--output-dir requires a path")
             }
@@ -372,19 +406,76 @@ private func parseOptions() throws -> Options {
         }
     }
 
-    return Options(variants: selected, outputDirectory: outputDirectory.standardizedFileURL)
+    guard !(requestedAppIcon && requestedPreviews) else {
+        throw GeneratorError.invalidArguments("--appicon cannot be combined with preview options")
+    }
+
+    if requestedPreviews {
+        return Options(mode: .previews(
+            variants: selected,
+            outputDirectory: outputDirectory.standardizedFileURL
+        ))
+    }
+    return Options(mode: .appIcon)
 }
 
-private func generate(options: Options) throws {
-    try FileManager.default.createDirectory(at: options.outputDirectory, withIntermediateDirectories: true)
+private func generatePreviews(variants: [CompositionVariant], outputDirectory: URL) throws {
+    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-    for variant in options.variants {
+    for variant in variants {
         for pixelSize in previewSizes {
             let filename = "iconv2_\(variant.rawValue)_\(pixelSize).png"
             let image = try renderIcon(variant: variant, pixelSize: pixelSize)
-            try writePNG(image, to: options.outputDirectory.appendingPathComponent(filename))
+            try writePNG(image, to: outputDirectory.appendingPathComponent(filename))
             print("Generated \(filename) (\(pixelSize)x\(pixelSize))")
         }
+    }
+}
+
+private func writeJSON(_ value: Any, to url: URL) throws {
+    let data = try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])
+    try data.write(to: url, options: .atomic)
+}
+
+private func generateAppIcon() throws {
+    let scriptURL = URL(fileURLWithPath: #filePath)
+    let repositoryRoot = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
+    let catalogURL = repositoryRoot
+        .appendingPathComponent("Sources/IPAHelper/Assets.xcassets", isDirectory: true)
+    let appIconURL = catalogURL.appendingPathComponent("AppIcon.appiconset", isDirectory: true)
+    try FileManager.default.createDirectory(at: appIconURL, withIntermediateDirectories: true)
+
+    try writeJSON(
+        ["info": ["author": "xcode", "version": 1]],
+        to: catalogURL.appendingPathComponent("Contents.json")
+    )
+
+    let images = appIconSlots.map { slot in
+        [
+            "filename": slot.filename,
+            "idiom": "mac",
+            "scale": "\(slot.scale)x",
+            "size": "\(slot.pointSize)x\(slot.pointSize)"
+        ]
+    }
+    try writeJSON(
+        ["images": images, "info": ["author": "xcode", "version": 1]],
+        to: appIconURL.appendingPathComponent("Contents.json")
+    )
+
+    for slot in appIconSlots {
+        let image = try renderIcon(variant: selectedAppIconVariant, pixelSize: slot.pixelSize)
+        try writePNG(image, to: appIconURL.appendingPathComponent(slot.filename))
+        print("Generated \(slot.filename) (\(slot.pixelSize)x\(slot.pixelSize), variant B)")
+    }
+}
+
+private func generate(options: Options) throws {
+    switch options.mode {
+    case .appIcon:
+        try generateAppIcon()
+    case .previews(let variants, let outputDirectory):
+        try generatePreviews(variants: variants, outputDirectory: outputDirectory)
     }
 }
 
