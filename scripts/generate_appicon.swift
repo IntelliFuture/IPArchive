@@ -6,19 +6,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-private enum CompositionVariant: String, CaseIterable {
-    case a
-    case b
-    case c
-}
-
-private enum GenerationMode {
-    case appIcon
-    case previews(variants: [CompositionVariant], outputDirectory: URL)
-}
-
 private struct Options {
-    let mode: GenerationMode
+    let previewDirectory: URL?
 }
 
 private struct AppIconSlot {
@@ -39,9 +28,8 @@ private enum GeneratorError: LocalizedError {
     }
 }
 
-private let previewSizes = [1_024, 128, 32, 16]
+private let previewSizes = [1_024, 256, 128, 32, 16]
 private let canvasSize: CGFloat = 1_024
-private let selectedAppIconVariant: CompositionVariant = .b
 private let appIconSlots = [
     AppIconSlot(pointSize: 16, scale: 1, filename: "icon_16x16.png"),
     AppIconSlot(pointSize: 16, scale: 2, filename: "icon_16x16@2x.png"),
@@ -124,51 +112,6 @@ private func downArrowPath(
     return path
 }
 
-private func archiveBinPath(topY: CGFloat, bottomY: CGFloat, topWidth: CGFloat, bottomWidth: CGFloat) -> CGPath {
-    let topLeft = 512 - topWidth / 2
-    let topRight = 512 + topWidth / 2
-    let bottomLeft = 512 - bottomWidth / 2
-    let bottomRight = 512 + bottomWidth / 2
-    let path = CGMutablePath()
-
-    path.move(to: CGPoint(x: topLeft + 34, y: topY))
-    path.addQuadCurve(to: CGPoint(x: topLeft, y: topY - 34), control: CGPoint(x: topLeft, y: topY))
-    path.addLine(to: CGPoint(x: bottomLeft + 16, y: bottomY + 34))
-    path.addQuadCurve(to: CGPoint(x: bottomLeft + 50, y: bottomY), control: CGPoint(x: bottomLeft + 16, y: bottomY))
-    path.addLine(to: CGPoint(x: bottomRight - 50, y: bottomY))
-    path.addQuadCurve(to: CGPoint(x: bottomRight - 16, y: bottomY + 34), control: CGPoint(x: bottomRight - 16, y: bottomY))
-    path.addLine(to: CGPoint(x: topRight, y: topY - 34))
-    path.addQuadCurve(to: CGPoint(x: topRight - 34, y: topY), control: CGPoint(x: topRight, y: topY))
-    path.closeSubpath()
-    return path
-}
-
-private func negativeSpaceBoxPath(compact: Bool) -> CGPath {
-    let left: CGFloat = compact ? 300 : 292
-    let right: CGFloat = compact ? 724 : 732
-    let top: CGFloat = compact ? 716 : 724
-    let bottom: CGFloat = compact ? 280 : 272
-    let shoulderY: CGFloat = compact ? 638 : 630
-    let inset: CGFloat = compact ? 30 : 38
-    let path = CGMutablePath()
-
-    path.move(to: CGPoint(x: left + 44, y: top))
-    path.addLine(to: CGPoint(x: right - 44, y: top))
-    path.addQuadCurve(to: CGPoint(x: right, y: top - 44), control: CGPoint(x: right, y: top))
-    path.addLine(to: CGPoint(x: right, y: shoulderY + 26))
-    path.addQuadCurve(to: CGPoint(x: right - 26, y: shoulderY), control: CGPoint(x: right, y: shoulderY))
-    path.addLine(to: CGPoint(x: right - inset, y: bottom + 50))
-    path.addQuadCurve(to: CGPoint(x: right - inset - 50, y: bottom), control: CGPoint(x: right - inset, y: bottom))
-    path.addLine(to: CGPoint(x: left + inset + 50, y: bottom))
-    path.addQuadCurve(to: CGPoint(x: left + inset, y: bottom + 50), control: CGPoint(x: left + inset, y: bottom))
-    path.addLine(to: CGPoint(x: left + 26, y: shoulderY))
-    path.addQuadCurve(to: CGPoint(x: left, y: shoulderY + 26), control: CGPoint(x: left, y: shoulderY))
-    path.addLine(to: CGPoint(x: left, y: top - 44))
-    path.addQuadCurve(to: CGPoint(x: left + 44, y: top), control: CGPoint(x: left, y: top))
-    path.closeSubpath()
-    return path
-}
-
 private func drawBottomShadow(in context: CGContext, pixelSize: Int) {
     guard pixelSize >= 128 else { return }
     context.saveGState()
@@ -224,85 +167,61 @@ private func drawSymbolShadow(in context: CGContext, path: CGPath, pixelSize: In
     context.restoreGState()
 }
 
-/// A: one connected glyph. The arrow wings join the open bin walls; the center stays purple.
-private func drawVariantA(in context: CGContext, pixelSize: Int) {
-    let compact = pixelSize <= 32
-    let outer = roundedRect(
-        CGRect(x: compact ? 292 : 300, y: compact ? 276 : 282, width: compact ? 440 : 424, height: compact ? 390 : 376),
-        radius: compact ? 70 : 66
-    )
-    let inner = roundedRect(
-        CGRect(x: compact ? 390 : 386, y: compact ? 374 : 368, width: compact ? 244 : 252, height: compact ? 340 : 338),
-        radius: compact ? 24 : 30
-    )
-    let arrow = downArrowPath(
-        topY: compact ? 816 : 806,
-        shaftWidth: compact ? 126 : 118,
-        headTopY: compact ? 666 : 658,
-        headWidth: compact ? 332 : 316,
-        tipY: compact ? 466 : 452
-    )
-
-    let uShape = CGMutablePath()
-    uShape.addPath(outer)
-    uShape.addPath(inner)
-
-    context.addPath(uShape)
-    context.setFillColor(color(0.985, 0.98, 1))
-    context.drawPath(using: .eoFill)
-    context.addPath(arrow)
+private func fillWhite(_ path: CGPath, in context: CGContext) {
+    context.addPath(path)
     context.setFillColor(color(0.985, 0.98, 1))
     context.fillPath()
 }
 
-/// B: two separate elements with a 160-unit gap (2.5 physical pixels at 16px).
-private func drawVariantB(in context: CGContext, pixelSize: Int) {
-    let compact = pixelSize <= 32
-    let arrow = downArrowPath(
-        topY: compact ? 828 : 816,
-        shaftWidth: compact ? 130 : 120,
-        headTopY: compact ? 724 : 710,
-        headWidth: compact ? 322 : 304,
-        tipY: compact ? 660 : 592
-    )
-    let box = archiveBinPath(
-        topY: compact ? 500 : 466,
-        bottomY: compact ? 240 : 270,
-        topWidth: compact ? 424 : 408,
-        bottomWidth: compact ? 350 : 342
-    )
+/// Final symbol: a downward arrow over a square-sided archival box.
+///
+/// At 128px and above the lid is a separate, wider band over a vertical body.
+/// At 32px both pieces grow and the gaps become exactly one and two physical pixels.
+/// At 16px the lid and body overlap into one sturdy silhouette, while the arrow keeps
+/// a visible 1.28px purple gap above it. No handle or label is drawn, avoiding a face.
+private func drawFinalSymbol(in context: CGContext, pixelSize: Int) {
+    let arrow: CGPath
+    let box = CGMutablePath()
+
+    if pixelSize <= 16 {
+        arrow = downArrowPath(
+            topY: 850,
+            shaftWidth: 192,
+            headTopY: 716,
+            headWidth: 384,
+            tipY: 604
+        )
+        box.addPath(roundedRect(CGRect(x: 306, y: 236, width: 412, height: 230), radius: 50))
+        box.addPath(roundedRect(CGRect(x: 270, y: 440, width: 484, height: 82), radius: 30))
+    } else if pixelSize <= 32 {
+        arrow = downArrowPath(
+            topY: 842,
+            shaftWidth: 166,
+            headTopY: 718,
+            headWidth: 360,
+            tipY: 612
+        )
+        box.addPath(roundedRect(CGRect(x: 314, y: 246, width: 396, height: 212), radius: 42))
+        box.addPath(roundedRect(CGRect(x: 282, y: 490, width: 460, height: 62), radius: 24))
+    } else {
+        arrow = downArrowPath(
+            topY: 816,
+            shaftWidth: 120,
+            headTopY: 710,
+            headWidth: 304,
+            tipY: 592
+        )
+        box.addPath(roundedRect(CGRect(x: 330, y: 270, width: 364, height: 174), radius: 28))
+        box.addPath(roundedRect(CGRect(x: 300, y: 466, width: 424, height: 68), radius: 24))
+    }
 
     drawSymbolShadow(in: context, path: arrow, pixelSize: pixelSize)
     drawSymbolShadow(in: context, path: box, pixelSize: pixelSize)
-    context.addPath(arrow)
-    context.setFillColor(color(0.985, 0.98, 1))
-    context.fillPath()
-    context.addPath(box)
-    context.setFillColor(color(0.985, 0.98, 1))
-    context.fillPath()
+    fillWhite(arrow, in: context)
+    fillWhite(box, in: context)
 }
 
-/// C: one solid archive-bin contour with the arrow punched out as true negative space.
-private func drawVariantC(in context: CGContext, pixelSize: Int) {
-    let compact = pixelSize <= 32
-    let box = negativeSpaceBoxPath(compact: compact)
-    let arrow = downArrowPath(
-        topY: compact ? 668 : 676,
-        shaftWidth: compact ? 124 : 112,
-        headTopY: compact ? 548 : 552,
-        headWidth: compact ? 286 : 270,
-        tipY: compact ? 390 : 382
-    )
-    let cutout = CGMutablePath()
-    cutout.addPath(box)
-    cutout.addPath(arrow)
-
-    context.addPath(cutout)
-    context.setFillColor(color(0.985, 0.98, 1))
-    context.drawPath(using: .eoFill)
-}
-
-private func renderIcon(variant: CompositionVariant, pixelSize: Int) throws -> CGImage {
+private func renderIcon(pixelSize: Int) throws -> CGImage {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
     guard let context = CGContext(
@@ -322,12 +241,7 @@ private func renderIcon(variant: CompositionVariant, pixelSize: Int) throws -> C
     context.setAllowsAntialiasing(true)
     context.setShouldAntialias(true)
     drawTile(in: context, pixelSize: pixelSize)
-
-    switch variant {
-    case .a: drawVariantA(in: context, pixelSize: pixelSize)
-    case .b: drawVariantB(in: context, pixelSize: pixelSize)
-    case .c: drawVariantC(in: context, pixelSize: pixelSize)
-    }
+    drawFinalSymbol(in: context, pixelSize: pixelSize)
 
     guard let image = context.makeImage() else {
         throw CocoaError(.fileWriteUnknown)
@@ -352,51 +266,28 @@ private func writePNG(_ image: CGImage, to url: URL) throws {
 
 private func usage() -> String {
     """
-    Usage:
-      swift scripts/generate_appicon.swift [--appicon]
-      swift scripts/generate_appicon.swift --variant a|b|c|all [--output-dir PATH]
+    Usage: swift scripts/generate_appicon.swift [--preview-dir PATH]
 
-    With no arguments, regenerates the selected B design in the formal appiconset.
-    Preview mode defaults to all variants and ./icon-previews when a preview option is used.
+    Always regenerates the formal AppIcon asset catalog. If --preview-dir is supplied,
+    it also writes iconfinal_1024/256/128/32/16.png for visual review.
     """
 }
 
 private func parseOptions() throws -> Options {
-    var selected = CompositionVariant.allCases
-    var outputDirectory = URL(
-        fileURLWithPath: FileManager.default.currentDirectoryPath,
-        isDirectory: true
-    ).appendingPathComponent("icon-previews", isDirectory: true)
+    var previewDirectory: URL?
     let arguments = Array(CommandLine.arguments.dropFirst())
-    var requestedAppIcon = false
-    var requestedPreviews = false
     var index = 0
 
     while index < arguments.count {
         switch arguments[index] {
-        case "--appicon":
-            requestedAppIcon = true
-            index += 1
-        case "--variant":
-            requestedPreviews = true
+        case "--preview-dir":
             guard index + 1 < arguments.count else {
-                throw GeneratorError.invalidArguments("--variant requires a, b, c, or all")
+                throw GeneratorError.invalidArguments("--preview-dir requires a path")
             }
-            let value = arguments[index + 1].lowercased()
-            if value == "all" {
-                selected = CompositionVariant.allCases
-            } else if let variant = CompositionVariant(rawValue: value) {
-                selected = [variant]
-            } else {
-                throw GeneratorError.invalidArguments("Unknown variant: \(value)")
-            }
-            index += 2
-        case "--output-dir":
-            requestedPreviews = true
-            guard index + 1 < arguments.count else {
-                throw GeneratorError.invalidArguments("--output-dir requires a path")
-            }
-            outputDirectory = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+            previewDirectory = URL(
+                fileURLWithPath: arguments[index + 1],
+                isDirectory: true
+            ).standardizedFileURL
             index += 2
         case "--help", "-h":
             print(usage())
@@ -406,29 +297,17 @@ private func parseOptions() throws -> Options {
         }
     }
 
-    guard !(requestedAppIcon && requestedPreviews) else {
-        throw GeneratorError.invalidArguments("--appicon cannot be combined with preview options")
-    }
-
-    if requestedPreviews {
-        return Options(mode: .previews(
-            variants: selected,
-            outputDirectory: outputDirectory.standardizedFileURL
-        ))
-    }
-    return Options(mode: .appIcon)
+    return Options(previewDirectory: previewDirectory)
 }
 
-private func generatePreviews(variants: [CompositionVariant], outputDirectory: URL) throws {
+private func generatePreviews(outputDirectory: URL) throws {
     try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-    for variant in variants {
-        for pixelSize in previewSizes {
-            let filename = "iconv2_\(variant.rawValue)_\(pixelSize).png"
-            let image = try renderIcon(variant: variant, pixelSize: pixelSize)
-            try writePNG(image, to: outputDirectory.appendingPathComponent(filename))
-            print("Generated \(filename) (\(pixelSize)x\(pixelSize))")
-        }
+    for pixelSize in previewSizes {
+        let filename = "iconfinal_\(pixelSize).png"
+        let image = try renderIcon(pixelSize: pixelSize)
+        try writePNG(image, to: outputDirectory.appendingPathComponent(filename))
+        print("Generated \(filename) (\(pixelSize)x\(pixelSize))")
     }
 }
 
@@ -464,18 +343,16 @@ private func generateAppIcon() throws {
     )
 
     for slot in appIconSlots {
-        let image = try renderIcon(variant: selectedAppIconVariant, pixelSize: slot.pixelSize)
+        let image = try renderIcon(pixelSize: slot.pixelSize)
         try writePNG(image, to: appIconURL.appendingPathComponent(slot.filename))
-        print("Generated \(slot.filename) (\(slot.pixelSize)x\(slot.pixelSize), variant B)")
+        print("Generated \(slot.filename) (\(slot.pixelSize)x\(slot.pixelSize))")
     }
 }
 
 private func generate(options: Options) throws {
-    switch options.mode {
-    case .appIcon:
-        try generateAppIcon()
-    case .previews(let variants, let outputDirectory):
-        try generatePreviews(variants: variants, outputDirectory: outputDirectory)
+    try generateAppIcon()
+    if let previewDirectory = options.previewDirectory {
+        try generatePreviews(outputDirectory: previewDirectory)
     }
 }
 
