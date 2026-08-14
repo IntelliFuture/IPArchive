@@ -1,0 +1,55 @@
+name: IPAHelper
+options:
+  bundleIdPrefix: com.ixlab
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  IPAHelperCore:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/IPAHelperCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ixlab.IPAHelperCore
+  IPAHelper:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/IPAHelper
+    dependencies:
+      - target: IPAHelperCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ixlab.IPAHelper
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: IPAHelper
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+  IPAHelperCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/IPAHelperCoreTests
+    dependencies:
+      - target: IPAHelperCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ixlab.IPAHelperCoreTests
+schemes:
+  IPAHelper:
+    build:
+      targets:
+        IPAHelper: all
+        IPAHelperCoreTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - IPAHelperCoreTests
