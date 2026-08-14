@@ -113,9 +113,7 @@ onBeforeUnmount(() => {
     <header class="site-header">
       <a class="brand" href="#top" aria-label="IPAHelper 首页">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" />
-          </svg>
+          <img src="/app-icon.png" alt="" />
         </span>
         <span>IPAHelper</span>
       </a>
@@ -432,9 +430,7 @@ onBeforeUnmount(() => {
           <div class="download-card-copy">
             <div class="download-app-line">
               <span class="download-app-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" />
-                </svg>
+                <img src="/app-icon.png" alt="" />
               </span>
               <span class="download-app-name">
                 <strong>IPAHelper</strong>
@@ -502,9 +498,7 @@ onBeforeUnmount(() => {
     <footer class="site-footer section-wrap">
       <a class="brand footer-brand" href="#top">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" />
-          </svg>
+          <img src="/app-icon.png" alt="" />
         </span>
         <span>IPAHelper</span>
       </a>
