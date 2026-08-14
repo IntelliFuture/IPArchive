@@ -15,7 +15,8 @@ let package = Package(
         .target(name: "IPAHelperCore"),
         .executableTarget(
             name: "IPAHelper",
-            dependencies: ["IPAHelperCore"]
+            dependencies: ["IPAHelperCore"],
+            exclude: ["Assets.xcassets"]
         ),
         .testTarget(
             name: "IPAHelperCoreTests",
