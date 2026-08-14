@@ -53,6 +53,7 @@ const downloadState = ref<'idle' | 'downloading' | 'done'>('idle')
 const progress = ref(0)
 const mobileMenuOpen = ref(false)
 let progressTimer: number | undefined
+let completionTimer: number | undefined
 
 const filteredApps = computed(() => {
   const keyword = query.value.trim().toLowerCase()
@@ -74,7 +75,9 @@ watch(selectedId, () => {
 
 function resetDownload() {
   if (progressTimer !== undefined) window.clearInterval(progressTimer)
+  if (completionTimer !== undefined) window.clearTimeout(completionTimer)
   progressTimer = undefined
+  completionTimer = undefined
   progress.value = 0
   downloadState.value = 'idle'
 }
@@ -92,7 +95,8 @@ function simulateDownload() {
     if (progress.value === 100) {
       if (progressTimer !== undefined) window.clearInterval(progressTimer)
       progressTimer = undefined
-      window.setTimeout(() => {
+      completionTimer = window.setTimeout(() => {
+        completionTimer = undefined
         downloadState.value = 'done'
       }, 220)
     }
@@ -105,6 +109,7 @@ function closeMobileMenu() {
 
 onBeforeUnmount(() => {
   if (progressTimer !== undefined) window.clearInterval(progressTimer)
+  if (completionTimer !== undefined) window.clearTimeout(completionTimer)
 })
 </script>
 
